@@ -1,0 +1,12 @@
+SetFactory("OpenCASCADE");
+Rectangle(1) = {-100, -50, 0, 200, 100};
+Disk(2) = {0, 0, 0, 25};
+BooleanDifference(3) = { Surface{1}; Delete; }{ Surface{2}; Delete; };
+Physical Surface("domain") = {3};
+Physical Curve("bottom") = {1};
+Physical Curve("left") = {2};
+Physical Curve("right") = {3};
+Physical Curve("top") = {4};
+Physical Curve("inner") = {5};
+Mesh.MeshSizeFactor = 0.5;
+Mesh.MshFileVersion = 2.2;
