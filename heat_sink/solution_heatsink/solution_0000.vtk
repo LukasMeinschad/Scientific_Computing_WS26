@@ -1,5 +1,5 @@
 # vtk DataFile Version 2.0
-heat sink temperature
+heat sink
 ASCII
 DATASET POLYDATA
 POINTS 1871 double

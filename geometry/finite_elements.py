@@ -2,6 +2,10 @@ import numpy as np
 
 from read_mesh import read_msh2
 
+import matplotlib.pyplot as plt
+import matplotlib.tri as mtri
+import os
+
 
 
 
@@ -70,7 +74,7 @@ def area_triangles(points, triangles):
         areas.append(area_triangle(p1, p2, p3))
     return areas
 
-def compute_bc(i, t, points, b, c):
+def compute_bc(i, t, points):
     if i == t.i1:
         p1 = points[t.i1]
         p2 = points[t.i2]
@@ -129,8 +133,8 @@ def assemble_matrix(points, triangles, lines):
                     t = triangles[k]
                     if triangle_has_vertex(t, i) and triangle_has_vertex(t, j):
                         area_k = abs(area_triangle(points[t.i1], points[t.i2], points[t.i3]))
-                        b_ik, c_ik = compute_bc(i, t, points, None, None)
-                        b_jk, c_jk = compute_bc(j, t, points, None, None)
+                        b_ik, c_ik = compute_bc(i, t, points)
+                        b_jk, c_jk = compute_bc(j, t, points)
                         B[i, j] -= area_k * (b_ik * b_jk + c_ik * c_jk)
                 B[i, j] /= H
       
@@ -161,8 +165,11 @@ def write_vtk(filename, points, triangles, values):
         f.write("LOOKUP_TABLE default\n")
         for v in values:
             f.write(f"{v}\n")
-            
 
+def write_vtk_series(prefix, points, triangles, U_hist, every=1):
+    os.makedirs(os.path.dirname(prefix) or ".", exist_ok=True)
+    for k in range(0, len(U_hist), every):
+        write_vtk(f"{prefix}_{k:04d}.vtk", points, triangles, U_hist[k])
 
 
 
@@ -170,47 +177,95 @@ if __name__ == "__main__":
     points = []
     triangles = []
     lines = []
-    read_mesh("plate.msh", points, triangles, lines)
+    read_mesh("simple.msh", points, triangles, lines)
 
     print(f"{len(points)} points, {len(triangles)} triangles, {len(lines)} boundary lines")
 
     # Build the matrix B and print it
     B = assemble_matrix(points, triangles, lines)
-    dt = 0.005
 
-    # Initial condition: constant value everywhere
-   # U = np.ones(len(points))
-   # for i in range(len(points)):
-   #     if on_boundary(i, lines):
-   #         U[i] = 0.0
-    # Anoth
-    def u_0(x, y):
-        return 1.0 - x**2 - y**2
-
-    U = np.array([u_0(p.x, p.y) for p in points])
-
-
-    n_steps = 100
-
-    U_hist = [U.copy()]
-    for step in range(n_steps):
-        U += dt * B @ U
-        U_hist.append(U.copy())
-
-    # Write the final solution to a VTK file
-    write_vtk("solution.vtk", points, triangles, U)
-
-    import matplotlib.pyplot as plt
-    import matplotlib.tri as mtri
+    # The plate is 200 x 100, so diffusion takes ~1000s of time units.
+    # Explicit Euler is stable for dt < 2/|lambda_max| ~ 72 on this mesh.
+    dt = 0.0002
+    n_steps = 2500
 
     tri = mtri.Triangulation([p.x for p in points], [p.y for p in points],
-                         [[t.i1, t.i2, t.i3] for t in triangles])
-    plt.tripcolor(tri, U, shading="gouraud", cmap="inferno")
-    plt.colorbar(label="u")
-    plt.gca().set_aspect("equal")
+                             [[t.i1, t.i2, t.i3] for t in triangles])
+
+    def u_0_const(x, y):
+        return 1.0
+
+    def u_0_quad(x,y):
+        return  x**2  + y**2 
+
+    def u_0_sin(x, y):
+        return np.sin(np.pi * x) * np.sin(np.pi * y)
+
+    def simulate(u_0):
+        U = np.array([u_0(p.x, p.y) for p in points], dtype=float)
+        for i in range(len(points)):
+            if on_boundary(i, lines):
+                U[i] = 0.0
+
+        U_hist = [U.copy()]
+        for step in range(n_steps):
+            U += dt * B @ U
+            U_hist.append(U.copy())
+        return U_hist
+
+    def plot_decay(U_hist, title):
+        vmax = U_hist[0].max()
+        fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+        for ax, k in zip(axes, [0, n_steps // 2, n_steps]):
+            tp = ax.tripcolor(tri, U_hist[k], shading="gouraud", cmap="inferno",
+                              vmin=0.0, vmax=vmax)
+            ax.set_title(f"t = {k * dt:.0f},  max u = {U_hist[k].max():.3f}")
+            ax.set_aspect("equal")
+        fig.colorbar(tp, ax=axes, label="u")
+        fig.suptitle(title)
+
+    def plot_decay_rate(U_hist, title):
+        # Compute decay rate as maximum value of u at each time step
+        decay_rate = [np.max(U) for U in U_hist]
+        plt.figure()
+        plt.plot(np.arange(len(decay_rate)) * dt, decay_rate)
+        plt.xlabel("Time")
+        plt.ylabel("Max u")
+        plt.title(title)
+        plt.grid()
+        plt.savefig(f"decay_rate_{title.replace(' ', '_')}.png")
+        plt.show()
+
+    ##############
+    # First run: constant value inside the domain, 0 on the boundary
+    ##############
+    U_hist_const = simulate(u_0_const)
+    write_vtk_series("solution_const/solution", points, triangles, U_hist_const, every=10)
+    plot_decay(U_hist_const, "u_0 = 1 inside, 0 on the boundary")
+    plot_decay_rate(U_hist_const, "u_0 = 1 inside, 0 on the boundary")
+    ##############
+    # Second run: Quadratic
+    ##############
+    U_hist_quad = simulate(u_0_quad)
+    write_vtk_series("solution_quad/solution", points, triangles, U_hist_quad, every=10)
+    plot_decay(U_hist_quad, "u_0 = Quadratic")
+    plot_decay_rate(U_hist_quad, "u_0 = Quadratic")
+
+
+    ###############
+    # Third run: Sinusoidal
+    ###############
+    U_hist_sin = simulate(u_0_sin)
+    write_vtk_series("vtk_solution_sin/solution", points, triangles, U_hist_sin, every=10)
+    plot_decay(U_hist_sin, "u_0 = Sinusoidal")
+    plot_decay_rate(U_hist_sin, "u_0 = Sinusoidal")
+
     plt.show()
 
-    
+
+
+
+     
 
     
 
