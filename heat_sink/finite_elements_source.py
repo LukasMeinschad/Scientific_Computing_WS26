@@ -207,6 +207,28 @@ if __name__ == "__main__":
 
     B, S = assemble_system(points, triangles, lines, sigma, h, T_fluid)
 
+    # print parameters of the mesh
+    print(f"points: {len(points)}, triangles: {len(triangles)}, lines = {len(lines)}")
+    print("boundary tags:", set(l.tag for l in lines))
+
+    # Verfication steps:
+    # Compute bc on one particular triangle
+    t = triangles[0]
+   
+    bc = [compute_bc(i, t, points) for i in (t.i1, t.i2, t.i3)]
+
+    for i, (b,c) in zip((t.i1, t.i2, t.i3), bc):
+        print(f"vertex {i}: b = {b:.3f}, c = {c:.3f}")
+
+    print("sum b (should be 0):", sum(b for b, _ in bc))
+    print("sum c (should be 0):", sum(c for _, c in bc))
+
+    # Test with manifactured solution
+
+    def 
+
+:
+    pass
     # steady state
     U_inf = steady_state(B, S)
     print(f"steady state: T_max = {U_inf.max():.3f}")
