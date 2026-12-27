@@ -80,8 +80,11 @@ def plot_mesh(names, nodes, edges, triangles, filename):
     xy = np.array([nodes[nid] for nid in ids])
     tri = np.array([[index[a] for a in t] for t in triangles])
 
-    fig, ax = plt.subplots()
-    ax.triplot(xy[:, 0], xy[:, 1], tri, color="lightgray", lw=0.7)
+    # smaller vertices for fine meshes, otherwise they hide the triangles
+    size = min(3.0, 60.0 / np.sqrt(len(nodes)))
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.triplot(xy[:, 0], xy[:, 1], tri, color="gray", lw=0.2 * size)
 
     # boundary segments, one color per physical name
     colors = plt.cm.tab10.colors
@@ -89,7 +92,7 @@ def plot_mesh(names, nodes, edges, triangles, filename):
         first = True
         for a, b, t in edges:
             if t == tag:
-                ax.plot(*zip(nodes[a], nodes[b]), color=colors[k % 10], lw=2.5,
+                ax.plot(*zip(nodes[a], nodes[b]), color=colors[k % 10], lw=0.8 * size,
                         label=names.get(tag, str(tag)) if first else None)
                 first = False
 
@@ -97,7 +100,7 @@ def plot_mesh(names, nodes, edges, triangles, filename):
     boundary_nodes = {a for e in edges for a in e[:2]}
     interior = [nid for nid in ids if nid not in boundary_nodes]
     pts = np.array([nodes[nid] for nid in interior])
-    ax.plot(pts[:, 0], pts[:, 1], "o", color="black", ms=2.5, label="interior vertices")
+    ax.plot(pts[:, 0], pts[:, 1], "o", color="black", ms=size, label="interior vertices")
 
     ax.set_aspect("equal")
     ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1), fontsize=8)
